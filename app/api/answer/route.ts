@@ -1,0 +1,81 @@
+type Passage = {
+  id: string;
+  title: string;
+  author: string;
+  page: number;
+  text: string;
+};
+
+function extractiveFallback(passages: Passage[]) {
+  const source = passages[0]?.text?.trim();
+  if (!source) {
+    return "No sufficiently relevant passage was found in the indexed collection.";
+  }
+  const sentences = source.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [source];
+  return sentences.slice(0, 2).join(" ").trim().slice(0, 520);
+}
+
+export async function POST(request: Request) {
+  const payload = (await request.json()) as {
+    question?: string;
+    passages?: Passage[];
+  };
+  const question = payload.question?.trim().slice(0, 800) ?? "";
+  const passages = (payload.passages ?? []).slice(0, 5).map((passage) => ({
+    ...passage,
+    text: passage.text.slice(0, 1_500),
+  }));
+
+  if (!question || !passages.length) {
+    return Response.json({ error: "A question and retrieved passages are required." }, { status: 400 });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return Response.json({
+      answer: extractiveFallback(passages),
+      mode: "extractive",
+    });
+  }
+
+  const sources = passages
+    .map(
+      (passage, index) =>
+        `[${index + 1}] ${passage.title}, ${passage.author}, page ${passage.page}\n${passage.text}`,
+    )
+    .join("\n\n");
+  const prompt = `You are Satyashodhak, a careful library research assistant. Answer the question using only the retrieved NSDL passages below. Write 2 to 4 concise sentences. Cite claims inline with source numbers like [1]. If the passages do not establish the answer, say that clearly. Do not add a heading.\n\nQuestion: ${question}\n\nRetrieved passages:\n${sources}`;
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.15,
+          maxOutputTokens: 320,
+        },
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Gemini returned ${response.status}`);
+    }
+    const result = (await response.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const answer = result.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text ?? "")
+      .join("")
+      .trim();
+    if (!answer) throw new Error("Gemini returned an empty response");
+    return Response.json({ answer, mode: "gemini", model });
+  } catch {
+    return Response.json({
+      answer: extractiveFallback(passages),
+      mode: "extractive",
+    });
+  }
+}
