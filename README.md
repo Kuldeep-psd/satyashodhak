@@ -1,6 +1,6 @@
 # Satyashodhak
 
-An ultra-minimal semantic search interface for the National Science Digital Library corpus. A question is embedded in the browser, matched against page-level book passages, and returned with inspectable context and an official NSDL source link.
+An ultra-minimal semantic search interface for the National Science Digital Library corpus. A question is embedded in the browser, matched server-side against page-level book passages, and returned with inspectable context and an official NSDL source link.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ Open `http://localhost:3000`.
 
 ## Search and answers
 
-Vector retrieval works without an API key. On first use, the browser loads and caches the quantized `all-MiniLM-L6-v2` embedding model from Hugging Face, then searches the precomputed signed-int8 corpus vectors locally. A small lexical signal and source-diversity pass only rerank the semantic results.
+Vector retrieval works without an API key. On first use, the browser loads and caches the quantized `all-MiniLM-L6-v2` embedding model from Hugging Face. It sends only the question vector to the server, where the private signed-int8 corpus index is searched. A small lexical signal and source-diversity pass only rerank the semantic results.
 
 For a short grounded synthesis, copy `.env.example` to `.env.local` and add a server-side Gemini API key:
 
@@ -35,7 +35,7 @@ python3 -m pip install -r scripts/requirements.txt
 python3 scripts/build_corpus.py
 ```
 
-Set `NSDL_DUMP_DIR` if the scraper dump is not in the expected sibling directory. Generated browser assets are written only to `public/data`.
+Set `NSDL_DUMP_DIR` if the scraper dump is not in the expected sibling directory. The public catalog is written to `public/data`, while the searchable passage index stays in `data/corpus.json` for server-side retrieval.
 
 ## Deploy
 

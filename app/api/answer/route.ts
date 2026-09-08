@@ -15,6 +15,49 @@ function extractiveFallback(passages: Passage[]) {
   return sentences.slice(0, 2).join(" ").trim().slice(0, 520);
 }
 
+const transientGeminiStatuses = new Set([408, 429, 500, 502, 503, 504]);
+
+async function generateAnswer(endpoint: string, prompt: string) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 320,
+          },
+        }),
+      });
+      if (!response.ok) {
+        const error = new Error(`Gemini returned ${response.status}`);
+        if (!transientGeminiStatuses.has(response.status)) throw error;
+        lastError = error;
+      } else {
+        const result = (await response.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const answer = result.candidates?.[0]?.content?.parts
+          ?.map((part) => part.text ?? "")
+          .join("")
+          .trim();
+        if (answer) return answer;
+        lastError = new Error("Gemini returned an empty response");
+      }
+    } catch (error) {
+      lastError = error;
+    }
+
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Gemini request failed");
+}
+
 export async function POST(request: Request) {
   const payload = (await request.json()) as {
     question?: string;
@@ -49,28 +92,7 @@ export async function POST(request: Request) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.15,
-          maxOutputTokens: 320,
-        },
-      }),
-    });
-    if (!response.ok) {
-      throw new Error(`Gemini returned ${response.status}`);
-    }
-    const result = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const answer = result.candidates?.[0]?.content?.parts
-      ?.map((part) => part.text ?? "")
-      .join("")
-      .trim();
-    if (!answer) throw new Error("Gemini returned an empty response");
+    const answer = await generateAnswer(endpoint, prompt);
     return Response.json({ answer, mode: "gemini", model });
   } catch {
     return Response.json({

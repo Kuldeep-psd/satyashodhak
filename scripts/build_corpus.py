@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the browser-searchable NSDL semantic corpus.
+"""Build the server-searchable NSDL semantic corpus.
 
 The script reads the scraper output without modifying it, extracts a distributed
 sample of page-aware passages from each PDF, embeds the passages with the same
@@ -25,7 +25,8 @@ from sentence_transformers import SentenceTransformer
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DUMP = PROJECT_ROOT.parent / "NSDL_Scraper" / "nsdl_dump"
 SOURCE_ROOT = Path(os.environ.get("NSDL_DUMP_DIR", DEFAULT_DUMP)).expanduser()
-OUTPUT_DIR = PROJECT_ROOT / "public" / "data"
+PUBLIC_OUTPUT_DIR = PROJECT_ROOT / "public" / "data"
+PRIVATE_OUTPUT_DIR = PROJECT_ROOT / "data"
 MODEL_NAME = os.environ.get("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 MAX_PAGES_PER_BOOK = int(os.environ.get("MAX_PAGES_PER_BOOK", "8"))
 MAX_CHUNKS_PER_PAGE = int(os.environ.get("MAX_CHUNKS_PER_PAGE", "2"))
@@ -243,8 +244,8 @@ def main() -> None:
         "dimensions": 384,
         "quantization": "signed-int8/127",
     }
-    write_json(OUTPUT_DIR / "catalog.json", {"stats": stats, "books": catalog})
-    write_json(OUTPUT_DIR / "corpus.json", {"stats": stats, "chunks": chunks})
+    write_json(PUBLIC_OUTPUT_DIR / "catalog.json", {"stats": stats, "books": catalog})
+    write_json(PRIVATE_OUTPUT_DIR / "corpus.json", {"stats": stats, "chunks": chunks})
     print(json.dumps(stats, indent=2))
 
 

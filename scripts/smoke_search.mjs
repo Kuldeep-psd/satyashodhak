@@ -6,7 +6,7 @@ env.allowLocalModels = true;
 env.localModelPath = ".cache/transformers/";
 
 const query = process.argv.slice(2).join(" ") || "How do medicinal plants support healthcare?";
-const corpus = JSON.parse(await fs.readFile("public/data/corpus.json", "utf8"));
+const corpus = JSON.parse(await fs.readFile("data/corpus.json", "utf8"));
 const extractor = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
   dtype: "q8",
 });
