@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import {
   SearchProgress,
@@ -16,6 +16,11 @@ const loadingTitles = [
   "Spices and Condiments",
   "Beverages",
   "Food Contamination",
+];
+
+const exampleQuestions = [
+  "How do medicinal plants support healthcare?",
+  "What methods are used to preserve food?",
 ];
 
 function wait(milliseconds: number) {
@@ -37,8 +42,31 @@ export default function Home() {
   const [progress, setProgress] = useState<SearchProgress>({ stage: "corpus" });
   const [readingTitles, setReadingTitles] = useState(loadingTitles);
   const [error, setError] = useState("");
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [aiAnswerEnabled, setAiAnswerEnabled] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
+  const guideCloseRef = useRef<HTMLButtonElement>(null);
   const activeSearchRef = useRef(0);
+
+  useEffect(() => {
+    if (!guideOpen) return;
+
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setGuideOpen(false);
+    };
+
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    window.setTimeout(() => guideCloseRef.current?.focus(), 0);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+      previousFocus?.focus();
+    };
+  }, [guideOpen]);
 
   const progressLabel = useMemo(() => {
     if (progress.stage === "model") {
@@ -77,28 +105,30 @@ export default function Home() {
         mode: "extractive" as const,
       };
 
-      const answerRequest = fetch("/api/answer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: query,
-          passages: search.results.slice(0, 5).map((result) => ({
-            id: result.id,
-            title: result.title,
-            author: result.author,
-            page: result.page,
-            text: result.text,
-          })),
-        }),
-      })
-        .then(async (response) => {
-          if (!response.ok) throw new Error("Answer generation failed");
-          return response.json() as Promise<{
-            answer: string;
-            mode: "gemini" | "extractive";
-          }>;
-        })
-        .catch(() => fallbackAnswer);
+      const answerRequest = aiAnswerEnabled
+        ? fetch("/api/answer", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              question: query,
+              passages: search.results.slice(0, 5).map((result) => ({
+                id: result.id,
+                title: result.title,
+                author: result.author,
+                page: result.page,
+                text: result.text,
+              })),
+            }),
+          })
+            .then(async (response) => {
+              if (!response.ok) throw new Error("Answer generation failed");
+              return response.json() as Promise<{
+                answer: string;
+                mode: "gemini" | "extractive";
+              }>;
+            })
+            .catch(() => fallbackAnswer)
+        : Promise.resolve(null);
 
       const [answerResponse] = await Promise.all([
         answerRequest,
@@ -106,8 +136,8 @@ export default function Home() {
       ]);
       if (activeSearchRef.current !== searchId) return;
       setResults(search.results);
-      setAnswer(answerResponse.answer);
-      setAnswerMode(answerResponse.mode);
+      setAnswer(answerResponse?.answer ?? "");
+      setAnswerMode(answerResponse?.mode ?? "extractive");
       setScreen("results");
       window.scrollTo({ top: 0, behavior: "auto" });
     } catch (searchError) {
@@ -135,6 +165,16 @@ export default function Home() {
     setSelectedResult(result);
     setScreen("reader");
     window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function chooseExample(example: string) {
+    setQuestion(example);
+    setGuideOpen(false);
+    window.setTimeout(() => inputRef.current?.focus(), 50);
+  }
+
+  function updateAiPreference(enabled: boolean) {
+    setAiAnswerEnabled(enabled);
   }
 
   if (screen === "loading") {
@@ -219,12 +259,14 @@ export default function Home() {
             </button>
           </div>
 
-          <article className="answer-panel">
-            <div className="answer-label">
-              <span>{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
-            </div>
-            <p>{answer}</p>
-          </article>
+          {answer ? (
+            <article className="answer-panel">
+              <div className="answer-label">
+                <span>{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
+              </div>
+              <p>{answer}</p>
+            </article>
+          ) : null}
 
           <section className="evidence-section" aria-labelledby="evidence-title">
             <header className="evidence-heading">
@@ -317,7 +359,95 @@ export default function Home() {
         </button>
       </form>
       {error ? <p className="search-error" role="alert">{error}</p> : null}
-      <p className="source-note">Direct answers from verified library texts.</p>
+      <div className="home-tools" aria-label="Search options">
+        <button type="button" onClick={() => setGuideOpen(true)}>
+          What can I ask?
+        </button>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={aiAnswerEnabled}
+          onClick={() => updateAiPreference(!aiAnswerEnabled)}
+        >
+          AI answer <span>{aiAnswerEnabled ? "On" : "Off"}</span>
+        </button>
+      </div>
+
+      {guideOpen ? (
+        <div
+          className="guide-overlay"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setGuideOpen(false);
+          }}
+        >
+          <section
+            className="guide-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="guide-title"
+          >
+            <header className="guide-header">
+              <h2 id="guide-title">What can I ask?</h2>
+              <button
+                ref={guideCloseRef}
+                type="button"
+                onClick={() => setGuideOpen(false)}
+              >
+                Close
+              </button>
+            </header>
+
+            <p className="guide-intro">
+              Ask a complete question about a subject in the collection. The
+              search matches meaning, so you do not need to know a book title or
+              exact phrase.
+            </p>
+
+            <section className="guide-section">
+              <h3>Try a question</h3>
+              <div className="example-list">
+                {exampleQuestions.map((example) => (
+                  <button key={example} type="button" onClick={() => chooseExample(example)}>
+                    <span>{example}</span>
+                    <span aria-hidden="true">Use</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="guide-section collection-summary">
+              <h3>Indexed collection</h3>
+              <p>
+                This prototype searches 529 books and 6,696 page-level passages,
+                with material across biology, agriculture, food science, health,
+                ecology, chemistry and technical education.
+              </p>
+              <a href="https://nsdl.niscair.res.in/" target="_blank" rel="noreferrer">
+                Browse the NSDL collection <span aria-hidden="true">↗</span>
+              </a>
+            </section>
+
+            <section className="guide-section ai-setting">
+              <div>
+                <h3>AI answer</h3>
+                <p>
+                  On adds a short Gemini answer above the sources. Off performs
+                  semantic search only and shows the retrieved excerpts.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={aiAnswerEnabled}
+                onClick={() => updateAiPreference(!aiAnswerEnabled)}
+              >
+                {aiAnswerEnabled ? "On" : "Off"}
+              </button>
+            </section>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }

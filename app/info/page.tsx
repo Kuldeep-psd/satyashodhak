@@ -36,7 +36,10 @@ export default function InfoPage() {
           <p>
             The prototype indexes publicly accessible material from the
             National Science Digital Library at NIScPR. Source material and
-            rights remain with their respective authors and publishers.
+            rights remain with their respective authors and publishers.{" "}
+            <a href="https://nsdl.niscair.res.in/" target="_blank" rel="noreferrer">
+              Browse the NSDL collection ↗
+            </a>
           </p>
         </section>
         <section>
