@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
+const deploymentUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://satyashodhak-nsdl.kuldeep572706.chatgpt.site"),
+  metadataBase: new URL(deploymentUrl),
   title: "Satyashodhak - Ask the NSDL archive",
   description:
     "Semantic discovery across the National Science Digital Library, with page-level evidence and official source links.",

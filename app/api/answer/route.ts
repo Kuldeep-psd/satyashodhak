@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     )
     .join("\n\n");
   const prompt = `You are Satyashodhak, a careful library research assistant. Answer the question using only the retrieved NSDL passages below. Write 2 to 4 concise sentences. Cite claims inline with source numbers like [1]. If the passages do not establish the answer, say that clearly. Do not add a heading.\n\nQuestion: ${question}\n\nRetrieved passages:\n${sources}`;
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   try {

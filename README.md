@@ -21,7 +21,7 @@ For a short grounded synthesis, copy `.env.example` to `.env.local` and add a se
 
 ```bash
 GEMINI_API_KEY=your_key_here
-GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_MODEL=gemini-2.5-flash-lite
 ```
 
 Without a key, the interface uses the strongest retrieved passage as its answer and remains fully usable.
@@ -36,3 +36,7 @@ python3 scripts/build_corpus.py
 ```
 
 Set `NSDL_DUMP_DIR` if the scraper dump is not in the expected sibling directory. Generated browser assets are written only to `public/data`.
+
+## Deploy
+
+This is a standard Next.js application for Vercel. Add `GEMINI_API_KEY` as a sensitive production environment variable and set `GEMINI_MODEL` to `gemini-2.5-flash-lite`.
