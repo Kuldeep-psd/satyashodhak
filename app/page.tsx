@@ -148,16 +148,6 @@ export default function Home() {
         </header>
 
         <section className="loading-stage">
-          <div className="search-motion" aria-hidden="true">
-            <span className="motion-orbit orbit-one" />
-            <span className="motion-orbit orbit-two" />
-            <span className="motion-orbit orbit-three" />
-            <span className="motion-core">
-              <span className="motion-lens" />
-            </span>
-            <span className="motion-scan" />
-          </div>
-
           <div className="reading-list">
             <span>{progressLabel}</span>
             <h1>Reading across the archive</h1>
@@ -187,7 +177,6 @@ export default function Home() {
           <a href="/info" aria-label="Open information">Info</a>
         </header>
         <article className="reader-copy">
-          <span className="reader-label">Retrieved passage</span>
           <p>{selectedResult.text}</p>
         </article>
         <aside className="source-dock">
@@ -223,7 +212,6 @@ export default function Home() {
         <section className="results-content">
           <div className="question-row">
             <div>
-              <span>Your question</span>
               <h1>{submittedQuestion}</h1>
             </div>
             <button type="button" onClick={editQuestion} aria-label="Edit question">
@@ -233,7 +221,6 @@ export default function Home() {
 
           <article className="answer-panel">
             <div className="answer-label">
-              <i aria-hidden="true" />
               <span>{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
             </div>
             <p>{answer}</p>
@@ -241,11 +228,7 @@ export default function Home() {
 
           <section className="evidence-section" aria-labelledby="evidence-title">
             <header className="evidence-heading">
-              <div>
-                <span>Retrieved evidence</span>
-                <h2 id="evidence-title">{results.length} passages</h2>
-              </div>
-              <p>Open a row to inspect its full context.</p>
+              <h2 id="evidence-title">Sources <span>{results.length}</span></h2>
             </header>
 
             <div className="evidence-table-shell">
@@ -292,7 +275,7 @@ export default function Home() {
                           aria-label={`Read passage from ${result.title}, page ${result.page}`}
                         >
                           <span className="action-label">Read</span>
-                          <span aria-hidden="true">↗</span>
+                          <span aria-hidden="true">→</span>
                         </button>
                       </td>
                     </tr>
@@ -308,12 +291,6 @@ export default function Home() {
 
   return (
     <main className="home-screen screen-enter">
-      <div className="ambient-field" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-
       <header className="home-header">
         <span className="mini-brand">Satyashodhak</span>
         <a href="/info">Info</a>
@@ -328,7 +305,6 @@ export default function Home() {
         className={`minimal-search${question.trim() ? " has-value" : ""}`}
         onSubmit={runSearch}
       >
-        <span className="search-mark" aria-hidden="true" />
         <input
           ref={inputRef}
           value={question}
@@ -349,13 +325,13 @@ export default function Home() {
 function Score({ value }: { value: number }) {
   return (
     <span
-      className="score-ring"
-      style={{
-        background: `conic-gradient(#19c865 ${value * 3.6}deg, #e2e3e8 0deg)`,
-      }}
+      className="score-meter"
       aria-label={`${value} percent semantic match`}
     >
-      <span>{value}</span>
+      <span className="score-number">{value}%</span>
+      <span className="score-line" aria-hidden="true">
+        <span style={{ width: `${value}%` }} />
+      </span>
     </span>
   );
 }
