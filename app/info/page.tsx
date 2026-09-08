@@ -6,7 +6,7 @@ export const metadata = {
 
 export default function InfoPage() {
   return (
-    <main className="info-screen">
+    <main className="info-screen screen-enter">
       <header className="result-header info-header">
         <Link href="/" aria-label="Back to Satyashodhak">←</Link>
         <span>Satyashodhak</span>
@@ -26,8 +26,8 @@ export default function InfoPage() {
         <section>
           <h2>How to read it</h2>
           <p>
-            The short blue response is only an orientation. The source cards
-            below it are the evidence; open any card to read the full indexed
+            The short blue response is only an orientation. The evidence table
+            below it contains the sources; open any row to read the full indexed
             passage and continue to the official record.
           </p>
         </section>

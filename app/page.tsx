@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import {
   SearchProgress,
   SearchResult,
@@ -42,10 +43,10 @@ export default function Home() {
   const progressLabel = useMemo(() => {
     if (progress.stage === "model") {
       return progress.percent
-        ? `Loading semantic model ${progress.percent}%`
-        : "Loading semantic model";
+        ? `Preparing semantic search · ${progress.percent}%`
+        : "Preparing semantic search";
     }
-    if (progress.stage === "search") return "Finding the closest passages";
+    if (progress.stage === "search") return "Comparing the closest passages";
     return "Opening the collection";
   }, [progress]);
 
@@ -89,13 +90,15 @@ export default function Home() {
             text: result.text,
           })),
         }),
-      }).then(async (response) => {
-        if (!response.ok) throw new Error("Answer generation failed");
-        return response.json() as Promise<{
-          answer: string;
-          mode: "gemini" | "extractive";
-        }>;
-      }).catch(() => fallbackAnswer);
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Answer generation failed");
+          return response.json() as Promise<{
+            answer: string;
+            mode: "gemini" | "extractive";
+          }>;
+        })
+        .catch(() => fallbackAnswer);
 
       const [answerResponse] = await Promise.all([
         answerRequest,
@@ -128,37 +131,6 @@ export default function Home() {
     window.setTimeout(() => inputRef.current?.focus(), 50);
   }
 
-  function startDictation() {
-    type RecognitionInstance = {
-      lang: string;
-      interimResults: boolean;
-      start: () => void;
-      onresult: (event: {
-        results: ArrayLike<{ 0: { transcript: string } }>;
-      }) => void;
-      onerror: () => void;
-    };
-    const browserWindow = window as typeof window & {
-      webkitSpeechRecognition?: new () => RecognitionInstance;
-      SpeechRecognition?: new () => RecognitionInstance;
-    };
-    const Recognition =
-      browserWindow.SpeechRecognition ?? browserWindow.webkitSpeechRecognition;
-    if (!Recognition) {
-      setError("Voice input is not supported in this browser.");
-      return;
-    }
-    const recognition = new Recognition();
-    recognition.lang = "en-IN";
-    recognition.interimResults = false;
-    recognition.onresult = (event) => {
-      setQuestion(event.results[0][0].transcript);
-      setError("");
-    };
-    recognition.onerror = () => setError("Voice input could not hear you.");
-    recognition.start();
-  }
-
   function openReader(result: SearchResult) {
     setSelectedResult(result);
     setScreen("reader");
@@ -167,22 +139,38 @@ export default function Home() {
 
   if (screen === "loading") {
     return (
-      <main className="loading-screen" aria-live="polite">
+      <main className="loading-screen screen-enter" aria-live="polite">
         <header className="quiet-header">
           <p>{submittedQuestion}</p>
           <button type="button" onClick={cancelSearch} aria-label="Cancel search">
             ×
           </button>
         </header>
-        <section className="reading-list">
-          <span>{progressLabel}</span>
-          <h1>Reading {readingTitles.length > 1 ? "across the archive" : "the archive"}...</h1>
-          <ul>
-            {readingTitles.map((title) => (
-              <li key={title}>{title}</li>
-            ))}
-            <li>...and more</li>
-          </ul>
+
+        <section className="loading-stage">
+          <div className="search-motion" aria-hidden="true">
+            <span className="motion-orbit orbit-one" />
+            <span className="motion-orbit orbit-two" />
+            <span className="motion-orbit orbit-three" />
+            <span className="motion-core">
+              <span className="motion-lens" />
+            </span>
+            <span className="motion-scan" />
+          </div>
+
+          <div className="reading-list">
+            <span>{progressLabel}</span>
+            <h1>Reading across the archive</h1>
+            <div className="progress-track" aria-hidden="true">
+              <span />
+            </div>
+            <ul>
+              {readingTitles.map((title) => (
+                <li key={title}>{title}</li>
+              ))}
+              <li>...and more</li>
+            </ul>
+          </div>
         </section>
       </main>
     );
@@ -190,14 +178,16 @@ export default function Home() {
 
   if (screen === "reader" && selectedResult) {
     return (
-      <main className="reader-screen">
+      <main className="reader-screen screen-enter">
         <header className="result-header reader-header">
           <button type="button" onClick={() => setScreen("results")} aria-label="Back to results">
             ←
           </button>
+          <span>Satyashodhak</span>
           <a href="/info" aria-label="Open information">Info</a>
         </header>
         <article className="reader-copy">
+          <span className="reader-label">Retrieved passage</span>
           <p>{selectedResult.text}</p>
         </article>
         <aside className="source-dock">
@@ -211,7 +201,7 @@ export default function Home() {
           <div className="source-dock-actions">
             <span>Page {selectedResult.page}</span>
             <a href={selectedResult.officialUrl} target="_blank" rel="noreferrer">
-              View book <span aria-hidden="true">›</span>
+              View book <span aria-hidden="true">↗</span>
             </a>
           </div>
         </aside>
@@ -221,7 +211,7 @@ export default function Home() {
 
   if (screen === "results") {
     return (
-      <main className="results-screen">
+      <main className="results-screen screen-enter">
         <header className="result-header">
           <button type="button" onClick={() => setScreen("home")} aria-label="Back to search">
             ←
@@ -232,47 +222,98 @@ export default function Home() {
 
         <section className="results-content">
           <div className="question-row">
-            <h1>{submittedQuestion}</h1>
+            <div>
+              <span>Your question</span>
+              <h1>{submittedQuestion}</h1>
+            </div>
             <button type="button" onClick={editQuestion} aria-label="Edit question">
               Edit
             </button>
           </div>
 
           <article className="answer-panel">
-            <span>{answerMode === "gemini" ? "Answer from retrieved text" : "Closest context"}</span>
+            <div className="answer-label">
+              <i aria-hidden="true" />
+              <span>{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
+            </div>
             <p>{answer}</p>
           </article>
 
-          <div className="result-list" aria-label="Retrieved passages">
-            {results.map((result) => (
-              <article
-                className="result-card"
-                key={result.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => openReader(result)}
-                onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
-                  if (event.key === "Enter" || event.key === " ") openReader(result);
-                }}
-              >
-                <p>{result.text}</p>
-                <footer>
-                  <div>
-                    <h2>{result.title}</h2>
-                    <span>{result.author} · Page {result.page}</span>
-                  </div>
-                  <Score value={result.confidence} />
-                </footer>
-              </article>
-            ))}
-          </div>
+          <section className="evidence-section" aria-labelledby="evidence-title">
+            <header className="evidence-heading">
+              <div>
+                <span>Retrieved evidence</span>
+                <h2 id="evidence-title">{results.length} passages</h2>
+              </div>
+              <p>Open a row to inspect its full context.</p>
+            </header>
+
+            <div className="evidence-table-shell">
+              <table className="evidence-table">
+                <caption>Semantically matched passages from the NSDL collection</caption>
+                <colgroup>
+                  <col className="excerpt-column" />
+                  <col className="source-column" />
+                  <col className="match-column" />
+                  <col className="action-column" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Excerpt</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Match</th>
+                    <th scope="col"><span className="sr-only">Open passage</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map((result, index) => (
+                    <tr
+                      key={result.id}
+                      style={{ "--row-delay": `${320 + index * 65}ms` } as CSSProperties}
+                    >
+                      <td className="excerpt-cell" data-label="Excerpt">
+                        <button type="button" onClick={() => openReader(result)}>
+                          {result.text}
+                        </button>
+                      </td>
+                      <td className="source-cell" data-label="Source">
+                        <strong>{result.title}</strong>
+                        <span>{result.author}</span>
+                        <small>Page {result.page} · {result.availability}</small>
+                      </td>
+                      <td className="match-cell" data-label="Match">
+                        <Score value={result.confidence} />
+                      </td>
+                      <td className="row-action-cell">
+                        <button
+                          className="row-open"
+                          type="button"
+                          onClick={() => openReader(result)}
+                          aria-label={`Read passage from ${result.title}, page ${result.page}`}
+                        >
+                          <span className="action-label">Read</span>
+                          <span aria-hidden="true">↗</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </section>
       </main>
     );
   }
 
   return (
-    <main className="home-screen">
+    <main className="home-screen screen-enter">
+      <div className="ambient-field" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+
       <header className="home-header">
         <span className="mini-brand">Satyashodhak</span>
         <a href="/info">Info</a>
@@ -283,7 +324,11 @@ export default function Home() {
         <p>Discover answers hidden inside the library&apos;s collection.</p>
       </section>
 
-      <form className="minimal-search" onSubmit={runSearch}>
+      <form
+        className={`minimal-search${question.trim() ? " has-value" : ""}`}
+        onSubmit={runSearch}
+      >
+        <span className="search-mark" aria-hidden="true" />
         <input
           ref={inputRef}
           value={question}
@@ -291,11 +336,8 @@ export default function Home() {
           placeholder="Ask a question..."
           aria-label="Ask the NSDL collection"
         />
-        <button className="voice-button" type="button" onClick={startDictation} aria-label="Use voice input">
-          <span aria-hidden="true">◉</span>
-        </button>
         <button className="submit-button" type="submit" aria-label="Search">
-          ↑
+          <span aria-hidden="true">↑</span>
         </button>
       </form>
       {error ? <p className="search-error" role="alert">{error}</p> : null}
@@ -309,7 +351,7 @@ function Score({ value }: { value: number }) {
     <span
       className="score-ring"
       style={{
-        background: `conic-gradient(#16c95f ${value * 3.6}deg, #d6d6d6 0deg)`,
+        background: `conic-gradient(#19c865 ${value * 3.6}deg, #e2e3e8 0deg)`,
       }}
       aria-label={`${value} percent semantic match`}
     >
