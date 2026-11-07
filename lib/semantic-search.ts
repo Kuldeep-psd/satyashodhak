@@ -25,11 +25,14 @@ export type CorpusChunk = {
 
 export type SearchResult = Omit<CorpusChunk, "vector"> & {
   similarity: number;
+  keywordBoost: number;
 };
 
 export type EvidencedResult = SearchResult & {
   evidence: number;
   score: number;
+  /** The part of the score that comes from shared keywords. */
+  keywordPoints: number;
   strength: Strength;
 };
 
@@ -106,7 +109,15 @@ async function weighEvidence(
         evidence = Math.max(evidence, score);
         cursor += 1;
       }
-      return { ...result, evidence, score: scoreOf(evidence), strength: strengthOf(evidence) };
+      const total = evidence + result.keywordBoost;
+      const score = scoreOf(total);
+      return {
+        ...result,
+        evidence: total,
+        score,
+        keywordPoints: score - scoreOf(evidence),
+        strength: strengthOf(total),
+      };
     })
     .sort((left, right) => right.evidence - left.evidence);
 

@@ -26,13 +26,13 @@ async function score(q) {
   const perPassage = results.map((result) => sentencesOf(result.text));
   const { data } = await embed(perPassage.flat(), { pooling: "mean", normalize: true });
   let cursor = 0;
-  const passages = perPassage.map((sentences) => {
+  const passages = perPassage.map((sentences, index) => {
     let best = 0;
     for (const _ of sentences) {
       best = Math.max(best, dot(vector, data.subarray(cursor * vector.length, (cursor + 1) * vector.length)));
       cursor += 1;
     }
-    return best;
+    return best + results[index].keywordBoost;
   });
   return { q, best: Math.max(...passages), passages };
 }

@@ -1,8 +1,9 @@
 // Decides whether the collection can answer a question, by comparing the question with each
-// sentence of the retrieved passages. A passage vector blurs a whole page; one sentence doesn't.
+// sentence of the retrieved passages, plus a small boost for shared keywords. A passage vector
+// blurs a whole page; one sentence doesn't.
 // Set from scripts/eval_evidence.mjs. Re-run it if the corpus or the model changes.
-export const STRONG = 0.64;
-export const RELATED = 0.52;
+export const STRONG = 0.68;
+export const RELATED = 0.56;
 
 /**
  * The raw similarity on a 0 to 100 scale anchored to the tested cutoffs: 80 is STRONG, 60 is RELATED.

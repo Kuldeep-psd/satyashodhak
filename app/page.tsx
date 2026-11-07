@@ -241,7 +241,7 @@ export default function Home() {
               <h1>{selectedResult.title}</h1>
               <p>{selectedResult.author}</p>
             </div>
-            <Score value={selectedResult.score} strength={selectedResult.strength} />
+            <Score value={selectedResult.score} keywordPoints={selectedResult.keywordPoints} strength={selectedResult.strength} />
           </div>
           <div className="source-dock-actions">
             <span>Page {selectedResult.page}</span>
@@ -280,7 +280,7 @@ export default function Home() {
           {verdict !== "answered" ? (
             <article className="answer-panel">
               <div className="answer-label">
-                <span>{verdict === "unsure" ? <i className="score-dot is-related" aria-hidden="true" /> : null}I don&apos;t know</span>
+                <span>{verdict === "unsure" && results[0] ? <i className={`score-ring is-${results[0].strength}`}>{results[0].score}</i> : null}I don&apos;t know</span>
               </div>
               <p>
                 {verdict === "unknown"
@@ -293,7 +293,7 @@ export default function Home() {
           {answer ? (
             <article className="answer-panel">
               <div className="answer-label">
-                <span><i className="score-dot is-strong" aria-hidden="true" />{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
+                <span>{results[0] ? <i className={`score-ring is-${results[0].strength}`}>{results[0].score}</i> : null}{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
               </div>
               <p>{answer}</p>
             </article>
@@ -338,7 +338,7 @@ export default function Home() {
                         <small>Page {result.page} · {result.availability}</small>
                       </td>
                       <td className="match-cell" data-label="Score">
-                        <Score value={result.score} strength={result.strength} />
+                        <Score value={result.score} keywordPoints={result.keywordPoints} strength={result.strength} />
                       </td>
                       <td className="row-action-cell">
                         <button
@@ -360,7 +360,7 @@ export default function Home() {
 
           {weakCount ? (
             <button type="button" className="weak-toggle" aria-pressed={showWeak} onClick={() => setShowWeak(!showWeak)}>
-              <i className="score-dot is-weak" aria-hidden="true" />
+              <i className="score-ring is-weak is-empty" aria-hidden="true" />
               {showWeak
                 ? "Hide passages below 60"
                 : `Show ${weakCount} ${weakCount === 1 ? "passage" : "passages"} below 60. Not recommended, they probably don't answer this.`}
@@ -494,13 +494,19 @@ export default function Home() {
 
 const strengthLabels: Record<Strength, string> = { strong: "Likely answers", related: "Related", weak: "Weak" };
 
-function Score({ value, strength }: { value: number; strength: Strength }) {
+function Score({ value, keywordPoints, strength }: { value: number; keywordPoints: number; strength: Strength }) {
+  const sentencePoints = value - keywordPoints;
   return (
-    <span className="score-meter" aria-label={`Score ${value} out of 100, ${strengthLabels[strength]}`}>
-      <span className="score-number">
-        <i className={`score-dot is-${strength}`} aria-hidden="true" />
-        {value}
+    <span
+      className="score-meter"
+      aria-label={`Score ${value} out of 100, ${strengthLabels[strength]}: ${sentencePoints} from the closest sentence, ${keywordPoints} from shared keywords`}
+    >
+      <i className={`score-ring is-${strength}`}>{value}</i>
+      <span className="score-parts" aria-hidden="true">
+        <i style={{ width: `${sentencePoints}%` }} />
+        {keywordPoints > 0 ? <i className="is-keyword" style={{ width: `${keywordPoints}%` }} /> : null}
       </span>
+      {keywordPoints > 0 ? <small className="score-word">+{keywordPoints} {keywordPoints === 1 ? "keyword" : "keywords"}</small> : null}
       <small className="score-word">{strengthLabels[strength]}</small>
     </span>
   );

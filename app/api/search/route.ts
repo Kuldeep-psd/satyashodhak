@@ -97,9 +97,11 @@ export async function POST(request: Request) {
       .map((chunk, index) => ({
         chunk,
         index,
-        similarity:
-          cosineWithQuery(queryVector, decodedVectors![index]) +
-          smallLexicalBoost(query, chunk),
+        keywordBoost: smallLexicalBoost(query, chunk),
+      }))
+      .map((candidate) => ({
+        ...candidate,
+        similarity: cosineWithQuery(queryVector, decodedVectors![candidate.index]) + candidate.keywordBoost,
       }))
       .sort((left, right) => right.similarity - left.similarity)
       .slice(0, 90);
@@ -141,7 +143,7 @@ export async function POST(request: Request) {
 
     const response: SearchResponse = {
       stats: corpus.stats,
-      results: selected.map(({ chunk, similarity }) => ({
+      results: selected.map(({ chunk, similarity, keywordBoost }) => ({
         id: chunk.id,
         bookId: chunk.bookId,
         title: chunk.title,
@@ -154,6 +156,7 @@ export async function POST(request: Request) {
         fileUrl: chunk.fileUrl,
         availability: chunk.availability,
         similarity,
+        keywordBoost,
       })),
     };
 
