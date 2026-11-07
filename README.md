@@ -21,7 +21,7 @@ Back in the browser, each sentence of the returned passages is compared with the
 
 - 80 and up: likely answers the question.
 - 60 to 79: related, but doesn't really answer it. The app says it doesn't know for sure and shows these as leads.
-- Below 60: not shown. If nothing reaches 60, the app says it doesn't know and no model is called.
+- Below 60: hidden unless the reader opens them with the option under the results, and never used for an answer. If nothing reaches 60, the app says it doesn't know and no model is called.
 
 The score is a raw similarity rescaled to tested cutoffs (0.64 becomes 80, 0.52 becomes 60). It measures closeness in meaning, not truth, and it isn't a probability.
 

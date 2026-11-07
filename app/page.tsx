@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import {
   EvidencedResult,
@@ -11,25 +11,28 @@ import type { Strength, Verdict } from "@/lib/evidence";
 
 type Screen = "home" | "loading" | "results" | "reader";
 
-const loadingTitles = [
-  "Medicinal Plants",
-  "Food Preservation",
-  "Spices and Condiments",
-  "Beverages",
-  "Food Contamination",
-];
-
 const exampleQuestions = [
   "How do medicinal plants support healthcare?",
   "What methods are used to preserve food?",
 ];
 
-function wait(milliseconds: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-}
+const stageOrder: SearchProgress["stage"][] = ["model", "embed", "search", "check", "summary"];
 
-function uniqueTitles(results: EvidencedResult[]) {
-  return [...new Set(results.map((result) => result.title))].slice(0, 5);
+function stageLabel(progress: SearchProgress) {
+  switch (progress.stage) {
+    case "model":
+      return progress.percent
+        ? `Loading the search model, ${progress.percent}%`
+        : "Loading the search model";
+    case "embed":
+      return "Turning your question into numbers";
+    case "search":
+      return "Comparing it with every passage in the collection";
+    case "check":
+      return `Checking ${progress.sentences} sentences from the closest passages`;
+    case "summary":
+      return "Writing a short summary from those passages";
+  }
 }
 
 export default function Home() {
@@ -41,8 +44,9 @@ export default function Home() {
   const [answer, setAnswer] = useState("");
   const [answerMode, setAnswerMode] = useState<"gemini" | "extractive">("extractive");
   const [verdict, setVerdict] = useState<Verdict>("answered");
-  const [progress, setProgress] = useState<SearchProgress>({ stage: "corpus" });
-  const [readingTitles, setReadingTitles] = useState(loadingTitles);
+  const [showWeak, setShowWeak] = useState(false);
+  const [progress, setProgress] = useState<SearchProgress>({ stage: "model" });
+  const [readingTitles, setReadingTitles] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
   const [aiAnswerEnabled, setAiAnswerEnabled] = useState(true);
@@ -70,16 +74,6 @@ export default function Home() {
     };
   }, [guideOpen]);
 
-  const progressLabel = useMemo(() => {
-    if (progress.stage === "model") {
-      return progress.percent
-        ? `Preparing semantic search · ${progress.percent}%`
-        : "Preparing semantic search";
-    }
-    if (progress.stage === "search") return "Comparing the closest passages";
-    return "Opening the collection";
-  }, [progress]);
-
   async function runSearch(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     const query = question.trim();
@@ -90,30 +84,39 @@ export default function Home() {
 
     setError("");
     setSubmittedQuestion(query);
-    setReadingTitles(loadingTitles);
+    setReadingTitles([]);
+    setProgress({ stage: "model" });
     setScreen("loading");
     const searchId = activeSearchRef.current + 1;
     activeSearchRef.current = searchId;
 
     try {
-      const searchStarted = Date.now();
-      const search = await semanticSearch(query, setProgress, 7);
+      const search = await semanticSearch(
+        query,
+        (next) => {
+          setProgress(next);
+          if (next.stage === "check") setReadingTitles(next.titles);
+        },
+        7,
+      );
       if (activeSearchRef.current !== searchId) return;
-      if (search.results.length) setReadingTitles(uniqueTitles(search.results));
-      const minimumLoadingTime = Math.max(0, 1_050 - (Date.now() - searchStarted));
+      // Passages below 60 only appear if the reader asks for them. No answer is built from them.
+      const readable = search.results.filter((result) => result.strength !== "weak");
       const fallbackAnswer = {
-        answer: search.results[0]?.text ?? "",
+        answer: readable[0]?.text ?? "",
         mode: "extractive" as const,
       };
 
       // Nothing relevant came back, so no model gets the chance to make something of it.
-      const answerRequest = aiAnswerEnabled && search.verdict !== "unknown"
+      const wantsSummary = aiAnswerEnabled && search.verdict !== "unknown";
+      if (wantsSummary) setProgress({ stage: "summary" });
+      const answerRequest = wantsSummary
         ? fetch("/api/answer", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               question: query,
-              passages: search.results.slice(0, 5).map((result) => ({
+              passages: readable.slice(0, 5).map((result) => ({
                 id: result.id,
                 title: result.title,
                 author: result.author,
@@ -132,12 +135,10 @@ export default function Home() {
             .catch(() => fallbackAnswer)
         : Promise.resolve(null);
 
-      const [answerResponse] = await Promise.all([
-        answerRequest,
-        wait(minimumLoadingTime),
-      ]);
+      const answerResponse = await answerRequest;
       if (activeSearchRef.current !== searchId) return;
       setResults(search.results);
+      setShowWeak(false);
       const generated = answerResponse?.mode === "gemini";
       // Gemini reads the passages, so it can settle an unsure match or overrule a strong one.
       const finalVerdict: Verdict =
@@ -202,16 +203,18 @@ export default function Home() {
 
         <section className="loading-stage">
           <div className="reading-list">
-            <span>{progressLabel}</span>
-            <h1>Reading across the archive</h1>
+            <h1>{stageLabel(progress)}</h1>
             <div className="progress-track" aria-hidden="true">
-              <span />
+              <span
+                style={{
+                  transform: `scaleX(${(stageOrder.indexOf(progress.stage) + 1) / stageOrder.length})`,
+                }}
+              />
             </div>
             <ul>
               {readingTitles.map((title) => (
                 <li key={title}>{title}</li>
               ))}
-              <li>...and more</li>
             </ul>
           </div>
         </section>
@@ -252,6 +255,8 @@ export default function Home() {
   }
 
   if (screen === "results") {
+    const weakCount = results.filter((result) => result.strength === "weak").length;
+    const visible = showWeak ? results : results.filter((result) => result.strength !== "weak");
     return (
       <main className="results-screen screen-enter">
         <header className="result-header">
@@ -275,7 +280,7 @@ export default function Home() {
           {verdict !== "answered" ? (
             <article className="answer-panel">
               <div className="answer-label">
-                <span>I don&apos;t know</span>
+                <span>{verdict === "unsure" ? <i className="score-dot is-related" aria-hidden="true" /> : null}I don&apos;t know</span>
               </div>
               <p>
                 {verdict === "unknown"
@@ -288,18 +293,15 @@ export default function Home() {
           {answer ? (
             <article className="answer-panel">
               <div className="answer-label">
-                <span>{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
+                <span><i className="score-dot is-strong" aria-hidden="true" />{answerMode === "gemini" ? "Grounded answer" : "Closest context"}</span>
               </div>
               <p>{answer}</p>
             </article>
           ) : null}
 
-          {verdict !== "unknown" ? <section className="evidence-section" aria-labelledby="evidence-title">
+          {visible.length ? <section className="evidence-section" aria-labelledby="evidence-title">
             <header className="evidence-heading">
-              <h2 id="evidence-title">Sources <span>{results.length}</span></h2>
-              <p className="score-note">
-                Score is how close the passage&apos;s nearest sentence is to your question. 80 and up likely answers it, 60 to 79 is related, and anything lower isn&apos;t shown. It measures closeness in meaning, not whether the text is true.
-              </p>
+              <h2 id="evidence-title">Sources <span>{visible.length}</span></h2>
             </header>
 
             <div className="evidence-table-shell">
@@ -320,7 +322,7 @@ export default function Home() {
                   </tr>
                 </thead>
                 <tbody>
-                  {results.map((result, index) => (
+                  {visible.map((result, index) => (
                     <tr
                       key={result.id}
                       style={{ "--row-delay": `${320 + index * 65}ms` } as CSSProperties}
@@ -355,6 +357,15 @@ export default function Home() {
               </table>
             </div>
           </section> : null}
+
+          {weakCount ? (
+            <button type="button" className="weak-toggle" aria-pressed={showWeak} onClick={() => setShowWeak(!showWeak)}>
+              <i className="score-dot is-weak" aria-hidden="true" />
+              {showWeak
+                ? "Hide passages below 60"
+                : `Show ${weakCount} ${weakCount === 1 ? "passage" : "passages"} below 60. Not recommended, they probably don't answer this.`}
+            </button>
+          ) : null}
         </section>
       </main>
     );
@@ -486,9 +497,9 @@ const strengthLabels: Record<Strength, string> = { strong: "Likely answers", rel
 function Score({ value, strength }: { value: number; strength: Strength }) {
   return (
     <span className="score-meter" aria-label={`Score ${value} out of 100, ${strengthLabels[strength]}`}>
-      <span className="score-number">{value}</span>
-      <span className="score-line" aria-hidden="true">
-        <span style={{ width: `${value}%` }} />
+      <span className="score-number">
+        <i className={`score-dot is-${strength}`} aria-hidden="true" />
+        {value}
       </span>
       <small className="score-word">{strengthLabels[strength]}</small>
     </span>

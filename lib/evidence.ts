@@ -11,8 +11,9 @@ export const RELATED = 0.52;
 export function scoreOf(raw: number) {
   const value = Math.max(0, Math.min(1, raw));
   if (value >= STRONG) return Math.round(80 + ((value - STRONG) / (1 - STRONG)) * 20);
-  if (value >= RELATED) return Math.round(60 + ((value - RELATED) / (STRONG - RELATED)) * 20);
-  return Math.round((value / RELATED) * 60);
+  // Capped so rounding can never push a score into the band above it.
+  if (value >= RELATED) return Math.min(79, Math.round(60 + ((value - RELATED) / (STRONG - RELATED)) * 20));
+  return Math.min(59, Math.round((value / RELATED) * 60));
 }
 
 export type Strength = "strong" | "related" | "weak";

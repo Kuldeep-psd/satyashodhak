@@ -1,9 +1,12 @@
 import { scoreOf, sentencesOf, strengthOf, verdictFor, type Strength, type Verdict } from "@/lib/evidence";
 
-export type SearchProgress = {
-  stage: "corpus" | "model" | "search";
-  percent?: number;
-};
+export type SearchProgress =
+  | { stage: "model"; percent?: number }
+  | { stage: "embed" | "search" | "summary" }
+  | { stage: "check"; sentences: number; titles: string[] };
+
+// Embedding holds the main thread, so this gives the browser a moment to paint the new stage first.
+const paint = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 export type CorpusChunk = {
   id: string;
@@ -72,13 +75,23 @@ async function loadExtractor(onProgress?: (progress: SearchProgress) => void) {
 }
 
 /** Scores each passage by its closest sentence to the question, strongest first. */
-async function weighEvidence(query: Float32Array, results: SearchResult[]): Promise<Evidenced> {
+async function weighEvidence(
+  query: Float32Array,
+  results: SearchResult[],
+  onProgress?: (progress: SearchProgress) => void,
+): Promise<Evidenced> {
   const extractor = (await loadExtractor()) as (
     text: string[],
     options: { pooling: "mean"; normalize: boolean },
   ) => Promise<{ data: Float32Array }>;
   const sentences = results.map((result) => sentencesOf(result.text));
   const all = sentences.flat();
+  onProgress?.({
+    stage: "check",
+    sentences: all.length,
+    titles: [...new Set(results.map((result) => result.title))],
+  });
+  await paint();
   const { data } = all.length
     ? await extractor(all, { pooling: "mean", normalize: true })
     : { data: new Float32Array() };
@@ -97,11 +110,7 @@ async function weighEvidence(query: Float32Array, results: SearchResult[]): Prom
     })
     .sort((left, right) => right.evidence - left.evidence);
 
-  // Below 60 a passage has nothing to offer, so it never reaches the reader.
-  return {
-    verdict: verdictFor(weighed[0]?.evidence ?? 0),
-    results: weighed.filter((result) => result.strength !== "weak"),
-  };
+  return { verdict: verdictFor(weighed[0]?.evidence ?? 0), results: weighed };
 }
 
 export async function semanticSearch(
@@ -109,8 +118,9 @@ export async function semanticSearch(
   onProgress?: (progress: SearchProgress) => void,
   limit = 7,
 ) {
-  onProgress?.({ stage: "model" });
   const extractor = await loadExtractor(onProgress);
+  onProgress?.({ stage: "embed" });
+  await paint();
   const output = await (
     extractor as (
       text: string,
@@ -118,7 +128,7 @@ export async function semanticSearch(
     ) => Promise<{ data: Float32Array }>
   )(query, { pooling: "mean", normalize: true });
 
-  onProgress?.({ stage: "search", percent: 25 });
+  onProgress?.({ stage: "search" });
   const response = await fetch("/api/search", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -137,7 +147,5 @@ export async function semanticSearch(
   }
 
   const search = (await response.json()) as SearchResponse;
-  const evidenced = await weighEvidence(output.data, search.results);
-  onProgress?.({ stage: "search", percent: 100 });
-  return evidenced;
+  return weighEvidence(output.data, search.results, onProgress);
 }
