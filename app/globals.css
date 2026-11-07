@@ -929,6 +929,11 @@ input:focus-visible {
   .source-cell small { max-width: 175px; }
 }
 
+/* Phone browsers download PDFs or ignore #page, so the link couldn't land on the page. */
+@media (hover: none) and (pointer: coarse) {
+  .source-dock-links .source-exact-page { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {

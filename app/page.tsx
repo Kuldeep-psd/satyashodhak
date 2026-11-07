@@ -9,6 +9,8 @@ import {
 } from "@/lib/semantic-search";
 import type { Strength, Verdict } from "@/lib/evidence";
 import collection from "@/lib/sections.json";
+// shortcut: a snapshot of NSDL's download-only PDFs (Nov 2026), re-check if NSDL changes its settings.
+import downloadOnly from "@/lib/download-only.json";
 
 type Screen = "home" | "loading" | "results" | "reader";
 
@@ -273,9 +275,12 @@ export default function Home() {
               <a className="is-quiet" href={selectedResult.officialUrl} target="_blank" rel="noreferrer">
                 View on NSDL <span aria-hidden="true">↗</span>
               </a>
-              <a href={`${selectedResult.fileUrl}#page=${selectedResult.page}`} target="_blank" rel="noreferrer">
-                Open exact page <span aria-hidden="true">↗</span>
-              </a>
+              {/\.pdf$/i.test(selectedResult.fileUrl) && !downloadOnly.includes(selectedResult.bookId) ? (
+                // Only a PDF NSDL shows in the browser can jump to a page: .doc and .ppt files download, web pages have no pages, and NSDL sends PDFs over about 8 MB as downloads.
+                <a className="source-exact-page" href={`${selectedResult.fileUrl}#page=${selectedResult.page}`} target="_blank" rel="noreferrer">
+                  Open exact page <span aria-hidden="true">↗</span>
+                </a>
+              ) : null}
             </div>
           </div>
         </aside>
