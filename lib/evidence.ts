@@ -1,9 +1,9 @@
 // Decides whether the collection can answer a question, by comparing the question with each
 // sentence of the retrieved passages, plus a small boost for shared keywords. A passage vector
 // blurs a whole page; one sentence doesn't.
-// Set from scripts/eval_evidence.mjs. Re-run it if the corpus or the model changes.
-export const STRONG = 0.68;
-export const RELATED = 0.56;
+// Set from scripts/eval_retrieval.mjs. Re-run it if the corpus or the model changes.
+export const STRONG = 0.74;
+export const RELATED = 0.6;
 
 /**
  * The raw similarity on a 0 to 100 scale anchored to the tested cutoffs: 80 is STRONG, 60 is RELATED.
@@ -16,6 +16,9 @@ export function scoreOf(raw: number) {
   if (value >= RELATED) return Math.min(79, Math.round(60 + ((value - RELATED) / (STRONG - RELATED)) * 20));
   return Math.min(59, Math.round((value / RELATED) * 60));
 }
+
+/** How much sharing all the question's keywords adds to the score. */
+export const KEYWORD_SCORE = 0.055;
 
 export type Strength = "strong" | "related" | "weak";
 export type Verdict = "answered" | "unsure" | "unknown";

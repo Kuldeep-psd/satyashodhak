@@ -1,12 +1,25 @@
-import { scoreOf, sentencesOf, strengthOf, verdictFor, type Strength, type Verdict } from "@/lib/evidence";
+import { KEYWORD_SCORE, scoreOf, sentencesOf, strengthOf, verdictFor, type Strength, type Verdict } from "@/lib/evidence";
 
 export type SearchProgress =
   | { stage: "model"; percent?: number }
   | { stage: "embed" | "search" | "summary" }
-  | { stage: "check"; sentences: number; titles: string[] };
+  | {
+      stage: "check";
+      sentences: number;
+      sections: string[];
+      passages: { id: string; title: string; score?: number; strength?: Strength }[];
+      /** The closest sentence found so far. */
+      closest: string;
+    };
 
 // Embedding holds the main thread, so this gives the browser a moment to paint the new stage first.
 const paint = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+// Time for the loading screen's transitions to play out, since embedding holds the main thread.
+const pause = (milliseconds: number) =>
+  new Promise((resolve) =>
+    setTimeout(resolve, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 30 : milliseconds),
+  );
 
 export type CorpusChunk = {
   id: string;
@@ -24,15 +37,12 @@ export type CorpusChunk = {
 };
 
 export type SearchResult = Omit<CorpusChunk, "vector"> & {
-  similarity: number;
-  keywordBoost: number;
+  keywordShare: number;
 };
 
 export type EvidencedResult = SearchResult & {
   evidence: number;
   score: number;
-  /** The part of the score that comes from shared keywords. */
-  keywordPoints: number;
   strength: Strength;
 };
 
@@ -44,6 +54,8 @@ export type SearchResponse = {
     dimensions: number;
     embeddingModel: string;
   };
+  /** The sections holding the top candidates, which is where the search narrowed to. */
+  shortlistSections: string[];
   results: SearchResult[];
 };
 
@@ -81,6 +93,7 @@ async function loadExtractor(onProgress?: (progress: SearchProgress) => void) {
 async function weighEvidence(
   query: Float32Array,
   results: SearchResult[],
+  sections: string[],
   onProgress?: (progress: SearchProgress) => void,
 ): Promise<Evidenced> {
   const extractor = (await loadExtractor()) as (
@@ -88,38 +101,42 @@ async function weighEvidence(
     options: { pooling: "mean"; normalize: boolean },
   ) => Promise<{ data: Float32Array }>;
   const sentences = results.map((result) => sentencesOf(result.text));
-  const all = sentences.flat();
-  onProgress?.({
-    stage: "check",
-    sentences: all.length,
-    titles: [...new Set(results.map((result) => result.title))],
-  });
-  await paint();
-  const { data } = all.length
-    ? await extractor(all, { pooling: "mean", normalize: true })
-    : { data: new Float32Array() };
+  const count = sentences.flat().length;
+  const passages: Extract<SearchProgress, { stage: "check" }>["passages"] = results.map(({ id, title }) => ({ id, title }));
+  let closest = "";
+  let closestScore = 0;
+  const report = () =>
+    onProgress?.({ stage: "check", sentences: count, sections, passages: passages.map((passage) => ({ ...passage })), closest });
 
-  let cursor = 0;
-  const weighed = results
-    .map((result, index) => {
-      let evidence = 0;
-      for (let s = 0; s < sentences[index].length; s += 1) {
-        let score = 0;
-        for (let d = 0; d < query.length; d += 1) score += query[d] * data[cursor * query.length + d];
-        evidence = Math.max(evidence, score);
-        cursor += 1;
+  report();
+  await pause(800);
+
+  // One passage at a time, so the page stays alive and shows real progress between them.
+  const weighed = [];
+  for (const [index, result] of results.entries()) {
+    report();
+    await paint();
+    const { data } = sentences[index].length
+      ? await extractor(sentences[index], { pooling: "mean", normalize: true })
+      : { data: new Float32Array() };
+    let evidence = 0;
+    sentences[index].forEach((sentence, s) => {
+      let score = 0;
+      for (let d = 0; d < query.length; d += 1) score += query[d] * data[s * query.length + d];
+      evidence = Math.max(evidence, score);
+      if (score > closestScore) {
+        closestScore = score;
+        closest = sentence;
       }
-      const total = evidence + result.keywordBoost;
-      const score = scoreOf(total);
-      return {
-        ...result,
-        evidence: total,
-        score,
-        keywordPoints: score - scoreOf(evidence),
-        strength: strengthOf(total),
-      };
-    })
-    .sort((left, right) => right.evidence - left.evidence);
+    });
+    const total = evidence + result.keywordShare * KEYWORD_SCORE;
+    const scored = { ...result, evidence: total, score: scoreOf(total), strength: strengthOf(total) };
+    weighed.push(scored);
+    passages[index] = { ...passages[index], score: scored.score, strength: scored.strength };
+  }
+  report();
+  await pause(750);
+  weighed.sort((left, right) => right.evidence - left.evidence);
 
   return { verdict: verdictFor(weighed[0]?.evidence ?? 0), results: weighed };
 }
@@ -158,5 +175,5 @@ export async function semanticSearch(
   }
 
   const search = (await response.json()) as SearchResponse;
-  return weighEvidence(output.data, search.results, onProgress);
+  return weighEvidence(output.data, search.results, search.shortlistSections, onProgress);
 }

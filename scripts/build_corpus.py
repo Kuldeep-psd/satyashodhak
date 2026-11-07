@@ -34,6 +34,12 @@ TARGET_WORDS = int(os.environ.get("TARGET_WORDS", "155"))
 OVERLAP_WORDS = int(os.environ.get("OVERLAP_WORDS", "32"))
 MIN_WORDS = int(os.environ.get("MIN_WORDS", "48"))
 BATCH_SIZE = int(os.environ.get("EMBED_BATCH_SIZE", "64"))
+NON_SUBJECT_SECTIONS = re.compile(
+    r"untitled|copyright|overview|metadata|lectures|presentations|presentations and lecture notes"
+    r"|lectures & presentations|e-books|supplementary collection|mit open courseware"
+    r"|bookboon\.com - free e-books|niscair goldenjubilee collection|agriculture free e-books",
+    re.IGNORECASE,
+)
 
 
 def clean_title(value: str) -> str:
@@ -246,6 +252,16 @@ def main() -> None:
     }
     write_json(PUBLIC_OUTPUT_DIR / "catalog.json", {"stats": stats, "books": catalog})
     write_json(PRIVATE_OUTPUT_DIR / "corpus.json", {"stats": stats, "chunks": chunks})
+    # The loading screen lists these, so names that describe a format rather than a subject are left out.
+    names = {re.sub(r"\s+", " ", chunk["collection"]).strip() for chunk in chunks}
+    write_json(
+        PROJECT_ROOT / "lib" / "sections.json",
+        {
+            "passages": stats["chunks"],
+            "books": indexed_books,
+            "sections": sorted(name for name in names if not NON_SUBJECT_SECTIONS.fullmatch(name)),
+        },
+    )
     print(json.dumps(stats, indent=2))
 
 
