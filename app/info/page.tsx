@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function InfoPage() {
   return (
-    <main className="info-screen screen-enter">
+    <main className="info-screen">
       <header className="result-header info-header">
         <Link href="/" aria-label="Back to Satyashodhak">←</Link>
         <span>Satyashodhak</span>

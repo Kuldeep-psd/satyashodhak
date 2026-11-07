@@ -451,7 +451,7 @@ input:focus-visible {
 
 .results-screen,
 .reader-screen,
-.info-screen { background: #fff; min-height: 100svh; }
+.info-screen { animation: infoEnter .3s ease-out both; background: #fff; min-height: 100svh; }
 .result-header {
   align-items: center;
   backdrop-filter: blur(16px);
@@ -709,12 +709,10 @@ input:focus-visible {
   letter-spacing: -.055em;
   line-height: 1.05;
   margin: 0 0 18px;
-  animation: contentEnter .55s .05s var(--ease-out) both;
 }
-.info-lead { color: #3e4047; font-size: 19px; line-height: 1.5; margin: 0 0 48px; }
+.info-lead { color: #3e4047; font-size: 19px; line-height: 1.5; margin: 0 0 24px; }
 .info-copy section {
   margin-bottom: 44px;
-  animation: contentEnter .55s .1s var(--ease-out) both;
 }
 .info-copy h2 { font-size: 20px; letter-spacing: -.025em; margin: 0 0 14px; }
 .info-copy section p { color: #3e4047; font-size: 16px; line-height: 1.6; margin: 0; }
@@ -758,6 +756,9 @@ input:focus-visible {
 .info-list li { color: #3e4047; font-size: 16px; line-height: 1.5; }
 .info-copy section a { color: var(--blue); font-weight: 720; }
 
+@keyframes infoEnter {
+  from { opacity: 0; }
+}
 @keyframes screenEnter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
@@ -912,6 +913,7 @@ input:focus-visible {
   .source-dock-title { gap: 18px; }
   .info-copy { padding: 55px 22px 108px; }
   .rag-space { height: 440px; }
+  .info-copy section .retrieval-stage { min-height: 5.6em; }
 }
 
 @keyframes guideUp {
