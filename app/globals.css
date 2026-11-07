@@ -730,7 +730,7 @@ input:focus-visible {
 .rag-space-lines line.is-selected { stroke-width: 3.5; }
 .rag-space-lines line.is-selected:not(.is-shown) { stroke: var(--ink); stroke-dasharray: none; stroke-width: 2; }
 .rag-space-label, .rag-space-chip, .rag-space-ring { left: 0; line-height: 1.2; pointer-events: none; position: absolute; top: 0; white-space: nowrap; }
-.rag-space-label { color: var(--muted); font-size: 12px; will-change: transform; }
+.rag-space-label { color: var(--muted); font-size: 12px; opacity: 0; will-change: transform; }
 .rag-space-label.is-question { background: var(--simple-accent); border-radius: 4px; color: #fff; font-weight: 600; padding: 4px 7px; }
 .rag-space-chip { background: var(--simple-card); border-radius: 4px; color: var(--muted); font-size: 11px; opacity: 0; padding: 3px 6px; transition: opacity .18s ease; }
 .rag-space-chip[data-shown="true"] { color: var(--ink); font-size: 12px; font-weight: 600; }
