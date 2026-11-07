@@ -72,7 +72,7 @@ npx tsx --env-file=.env.local scripts/build_retrieval_map.mjs
 
 ## Deploy
 
-A standard Next.js app on Vercel, running in Mumbai (`vercel.json`). Set `DATABASE_URL` (pooled) and `GEMINI_API_KEY`, and `GEMINI_MODEL` to `gemini-2.5-flash-lite`.
+A standard Next.js app on Vercel, running in Mumbai (`vercel.json`). Set `DATABASE_URL` (pooled) and `GEMINI_API_KEY`, and `GEMINI_MODEL` to `gemini-3.5-flash-lite`.
 
 ## Summary
 

@@ -99,7 +99,7 @@ export default function InfoPage() {
         <section>
           <h2>The summary</h2>
           <p>
-            With Contextual summary on, the app sends your question and up to five passages to Google’s Gemini 2.5 Flash-Lite, which writes a short summary with numbered citations. It’s told to use only those passages and to decline if they don’t answer. If no passage reaches 60, Gemini isn’t called. The passages themselves are never rewritten. Turn it off to see the excerpts alone.
+            With Contextual summary on, the app sends your question and up to five passages to Google’s Gemini 3.5 Flash-Lite, which writes a short summary with numbered citations. It’s told to use only those passages and to decline if they don’t answer. If no passage reaches 60, Gemini isn’t called. The passages themselves are never rewritten. Turn it off to see the excerpts alone.
           </p>
         </section>
 
