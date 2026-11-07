@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import {
+  EvidencedResult,
   SearchProgress,
-  SearchResult,
   semanticSearch,
 } from "@/lib/semantic-search";
+import type { Strength, Verdict } from "@/lib/evidence";
 
 type Screen = "home" | "loading" | "results" | "reader";
 
@@ -27,7 +28,7 @@ function wait(milliseconds: number) {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
 
-function uniqueTitles(results: SearchResult[]) {
+function uniqueTitles(results: EvidencedResult[]) {
   return [...new Set(results.map((result) => result.title))].slice(0, 5);
 }
 
@@ -35,10 +36,11 @@ export default function Home() {
   const [screen, setScreen] = useState<Screen>("home");
   const [question, setQuestion] = useState("");
   const [submittedQuestion, setSubmittedQuestion] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [selectedResult, setSelectedResult] = useState<SearchResult | null>(null);
+  const [results, setResults] = useState<EvidencedResult[]>([]);
+  const [selectedResult, setSelectedResult] = useState<EvidencedResult | null>(null);
   const [answer, setAnswer] = useState("");
   const [answerMode, setAnswerMode] = useState<"gemini" | "extractive">("extractive");
+  const [verdict, setVerdict] = useState<Verdict>("answered");
   const [progress, setProgress] = useState<SearchProgress>({ stage: "corpus" });
   const [readingTitles, setReadingTitles] = useState(loadingTitles);
   const [error, setError] = useState("");
@@ -97,15 +99,15 @@ export default function Home() {
       const searchStarted = Date.now();
       const search = await semanticSearch(query, setProgress, 7);
       if (activeSearchRef.current !== searchId) return;
-      if (!search.results.length) throw new Error("No relevant passages were found.");
-      setReadingTitles(uniqueTitles(search.results));
+      if (search.results.length) setReadingTitles(uniqueTitles(search.results));
       const minimumLoadingTime = Math.max(0, 1_050 - (Date.now() - searchStarted));
       const fallbackAnswer = {
-        answer: search.results[0].text,
+        answer: search.results[0]?.text ?? "",
         mode: "extractive" as const,
       };
 
-      const answerRequest = aiAnswerEnabled
+      // Nothing relevant came back, so no model gets the chance to make something of it.
+      const answerRequest = aiAnswerEnabled && search.verdict !== "unknown"
         ? fetch("/api/answer", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -124,7 +126,7 @@ export default function Home() {
               if (!response.ok) throw new Error("Answer generation failed");
               return response.json() as Promise<{
                 answer: string;
-                mode: "gemini" | "extractive";
+                mode: "gemini" | "extractive" | "declined";
               }>;
             })
             .catch(() => fallbackAnswer)
@@ -136,8 +138,19 @@ export default function Home() {
       ]);
       if (activeSearchRef.current !== searchId) return;
       setResults(search.results);
-      setAnswer(answerResponse?.answer ?? "");
-      setAnswerMode(answerResponse?.mode ?? "extractive");
+      const generated = answerResponse?.mode === "gemini";
+      // Gemini reads the passages, so it can settle an unsure match or overrule a strong one.
+      const finalVerdict: Verdict =
+        search.verdict === "unknown"
+          ? "unknown"
+          : answerResponse?.mode === "declined"
+            ? "unsure"
+            : generated
+              ? "answered"
+              : search.verdict;
+      setVerdict(finalVerdict);
+      setAnswer(finalVerdict === "answered" ? (answerResponse?.answer ?? "") : "");
+      setAnswerMode(generated ? "gemini" : "extractive");
       setScreen("results");
       window.scrollTo({ top: 0, behavior: "auto" });
     } catch (searchError) {
@@ -161,7 +174,7 @@ export default function Home() {
     window.setTimeout(() => inputRef.current?.focus(), 50);
   }
 
-  function openReader(result: SearchResult) {
+  function openReader(result: EvidencedResult) {
     setSelectedResult(result);
     setScreen("reader");
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -225,7 +238,7 @@ export default function Home() {
               <h1>{selectedResult.title}</h1>
               <p>{selectedResult.author}</p>
             </div>
-            <Score value={selectedResult.confidence} />
+            <Score value={selectedResult.score} strength={selectedResult.strength} />
           </div>
           <div className="source-dock-actions">
             <span>Page {selectedResult.page}</span>
@@ -259,6 +272,19 @@ export default function Home() {
             </button>
           </div>
 
+          {verdict !== "answered" ? (
+            <article className="answer-panel">
+              <div className="answer-label">
+                <span>I don&apos;t know</span>
+              </div>
+              <p>
+                {verdict === "unknown"
+                  ? "Nothing in this collection answers that. Only part of each book is indexed, so the full text could still hold it."
+                  : "These passages are related, but they don't really answer the question."}
+              </p>
+            </article>
+          ) : null}
+
           {answer ? (
             <article className="answer-panel">
               <div className="answer-label">
@@ -268,9 +294,12 @@ export default function Home() {
             </article>
           ) : null}
 
-          <section className="evidence-section" aria-labelledby="evidence-title">
+          {verdict !== "unknown" ? <section className="evidence-section" aria-labelledby="evidence-title">
             <header className="evidence-heading">
               <h2 id="evidence-title">Sources <span>{results.length}</span></h2>
+              <p className="score-note">
+                Score is how close the passage&apos;s nearest sentence is to your question. 80 and up likely answers it, 60 to 79 is related, and anything lower isn&apos;t shown. It measures closeness in meaning, not whether the text is true.
+              </p>
             </header>
 
             <div className="evidence-table-shell">
@@ -286,7 +315,7 @@ export default function Home() {
                   <tr>
                     <th scope="col">Excerpt</th>
                     <th scope="col">Source</th>
-                    <th scope="col">Match</th>
+                    <th scope="col">Score</th>
                     <th scope="col"><span className="sr-only">Open passage</span></th>
                   </tr>
                 </thead>
@@ -306,8 +335,8 @@ export default function Home() {
                         <span>{result.author}</span>
                         <small>Page {result.page} · {result.availability}</small>
                       </td>
-                      <td className="match-cell" data-label="Match">
-                        <Score value={result.confidence} />
+                      <td className="match-cell" data-label="Score">
+                        <Score value={result.score} strength={result.strength} />
                       </td>
                       <td className="row-action-cell">
                         <button
@@ -325,7 +354,7 @@ export default function Home() {
                 </tbody>
               </table>
             </div>
-          </section>
+          </section> : null}
         </section>
       </main>
     );
@@ -423,7 +452,7 @@ export default function Home() {
                 with material across biology, agriculture, food science, health,
                 ecology, chemistry and technical education.
               </p>
-              <a href="https://nsdl.niscair.res.in/" target="_blank" rel="noreferrer">
+              <a href="https://nsdl.niscpr.res.in/" target="_blank" rel="noreferrer">
                 Browse the NSDL collection <span aria-hidden="true">↗</span>
               </a>
             </section>
@@ -452,16 +481,16 @@ export default function Home() {
   );
 }
 
-function Score({ value }: { value: number }) {
+const strengthLabels: Record<Strength, string> = { strong: "Likely answers", related: "Related", weak: "Weak" };
+
+function Score({ value, strength }: { value: number; strength: Strength }) {
   return (
-    <span
-      className="score-meter"
-      aria-label={`${value} percent semantic match`}
-    >
-      <span className="score-number">{value}%</span>
+    <span className="score-meter" aria-label={`Score ${value} out of 100, ${strengthLabels[strength]}`}>
+      <span className="score-number">{value}</span>
       <span className="score-line" aria-hidden="true">
         <span style={{ width: `${value}%` }} />
       </span>
+      <small className="score-word">{strengthLabels[strength]}</small>
     </span>
   );
 }

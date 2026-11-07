@@ -852,3 +852,6 @@ input:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+.score-word { color: #6b6d73; font-size: 11px; line-height: 1; }
+.score-note { color: #6b6d73; font-size: 13px; line-height: 1.45; margin-top: 8px; max-width: 62ch; }

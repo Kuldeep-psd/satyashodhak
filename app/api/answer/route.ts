@@ -87,12 +87,13 @@ export async function POST(request: Request) {
         `[${index + 1}] ${passage.title}, ${passage.author}, page ${passage.page}\n${passage.text}`,
     )
     .join("\n\n");
-  const prompt = `You are Satyashodhak, a careful library research assistant. Answer the question using only the retrieved NSDL passages below. Write 2 to 4 concise sentences. Cite claims inline with source numbers like [1]. If the passages do not establish the answer, say that clearly. Do not add a heading.\n\nQuestion: ${question}\n\nRetrieved passages:\n${sources}`;
+  const prompt = `You are Satyashodhak, a careful library research assistant. Answer the question using only the retrieved NSDL passages below. Write 2 to 4 concise sentences. Cite claims inline with source numbers like [1]. If the passages do not establish the answer, reply with exactly NOT_FOUND and nothing else. Do not add a heading.\n\nQuestion: ${question}\n\nRetrieved passages:\n${sources}`;
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   try {
     const answer = await generateAnswer(endpoint, prompt);
+    if (answer.includes("NOT_FOUND")) return Response.json({ answer: "", mode: "declined" });
     return Response.json({ answer, mode: "gemini", model });
   } catch {
     return Response.json({

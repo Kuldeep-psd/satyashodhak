@@ -67,10 +67,6 @@ function smallLexicalBoost(query: string, chunk: CorpusChunk) {
   return Math.min(0.055, (matches / terms.length) * 0.055);
 }
 
-function displayConfidence(similarity: number) {
-  return Math.round(Math.max(58, Math.min(98, 58 + Math.max(0, similarity) * 58)));
-}
-
 export async function POST(request: Request) {
   const payload = (await request.json().catch(() => null)) as SearchPayload | null;
   const query = typeof payload?.query === "string" ? payload.query.trim().slice(0, 800) : "";
@@ -158,7 +154,6 @@ export async function POST(request: Request) {
         fileUrl: chunk.fileUrl,
         availability: chunk.availability,
         similarity,
-        confidence: displayConfidence(similarity),
       })),
     };
 

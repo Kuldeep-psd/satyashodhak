@@ -128,8 +128,8 @@ def read_catalog() -> tuple[list[dict], dict[str, list[dict[str, str]]]]:
                 "keywords": first_value(primary, "Keywords"),
                 "date": first_value(primary, "Issue Date"),
                 "description": first_value(primary, "Description") or first_value(primary, "Abstract"),
-                "officialUrl": primary.get("item_url", ""),
-                "fileUrl": primary.get("file_url", ""),
+                "officialUrl": primary.get("item_url", "").replace("nsdl.niscair.res.in", "nsdl.niscpr.res.in"),
+                "fileUrl": primary.get("file_url", "").replace("nsdl.niscair.res.in", "nsdl.niscpr.res.in"),
                 "availability": "Available online" if available_files else "Official record",
                 "fileCount": len(available_files),
             }

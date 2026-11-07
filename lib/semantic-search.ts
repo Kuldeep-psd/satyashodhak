@@ -1,3 +1,5 @@
+import { scoreOf, sentencesOf, strengthOf, verdictFor, type Strength, type Verdict } from "@/lib/evidence";
+
 export type SearchProgress = {
   stage: "corpus" | "model" | "search";
   percent?: number;
@@ -20,7 +22,12 @@ export type CorpusChunk = {
 
 export type SearchResult = Omit<CorpusChunk, "vector"> & {
   similarity: number;
-  confidence: number;
+};
+
+export type EvidencedResult = SearchResult & {
+  evidence: number;
+  score: number;
+  strength: Strength;
 };
 
 export type SearchResponse = {
@@ -33,6 +40,8 @@ export type SearchResponse = {
   };
   results: SearchResult[];
 };
+
+export type Evidenced = { verdict: Verdict; results: EvidencedResult[] };
 
 let extractorPromise: Promise<unknown> | null = null;
 
@@ -60,6 +69,39 @@ async function loadExtractor(onProgress?: (progress: SearchProgress) => void) {
     );
   }
   return extractorPromise;
+}
+
+/** Scores each passage by its closest sentence to the question, strongest first. */
+async function weighEvidence(query: Float32Array, results: SearchResult[]): Promise<Evidenced> {
+  const extractor = (await loadExtractor()) as (
+    text: string[],
+    options: { pooling: "mean"; normalize: boolean },
+  ) => Promise<{ data: Float32Array }>;
+  const sentences = results.map((result) => sentencesOf(result.text));
+  const all = sentences.flat();
+  const { data } = all.length
+    ? await extractor(all, { pooling: "mean", normalize: true })
+    : { data: new Float32Array() };
+
+  let cursor = 0;
+  const weighed = results
+    .map((result, index) => {
+      let evidence = 0;
+      for (let s = 0; s < sentences[index].length; s += 1) {
+        let score = 0;
+        for (let d = 0; d < query.length; d += 1) score += query[d] * data[cursor * query.length + d];
+        evidence = Math.max(evidence, score);
+        cursor += 1;
+      }
+      return { ...result, evidence, score: scoreOf(evidence), strength: strengthOf(evidence) };
+    })
+    .sort((left, right) => right.evidence - left.evidence);
+
+  // Below 60 a passage has nothing to offer, so it never reaches the reader.
+  return {
+    verdict: verdictFor(weighed[0]?.evidence ?? 0),
+    results: weighed.filter((result) => result.strength !== "weak"),
+  };
 }
 
 export async function semanticSearch(
@@ -94,6 +136,8 @@ export async function semanticSearch(
     throw new Error(payload?.error || "The semantic collection is not available.");
   }
 
+  const search = (await response.json()) as SearchResponse;
+  const evidenced = await weighEvidence(output.data, search.results);
   onProgress?.({ stage: "search", percent: 100 });
-  return response.json() as Promise<SearchResponse>;
+  return evidenced;
 }
