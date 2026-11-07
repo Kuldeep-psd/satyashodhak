@@ -95,7 +95,8 @@ export async function POST(request: Request) {
     const answer = await generateAnswer(endpoint, prompt);
     if (answer.includes("NOT_FOUND")) return Response.json({ answer: "", mode: "declined" });
     return Response.json({ answer, mode: "gemini", model });
-  } catch {
+  } catch (error) {
+    console.error("Gemini failed:", error instanceof Error ? error.message : "unknown");
     return Response.json({
       answer: extractiveFallback(passages),
       mode: "extractive",
