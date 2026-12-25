@@ -148,13 +148,7 @@ export default function Home() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               question: query,
-              passages: readable.slice(0, 5).map((result) => ({
-                id: result.id,
-                title: result.title,
-                author: result.author,
-                page: result.page,
-                text: result.text,
-              })),
+              ids: readable.slice(0, 5).map((result) => result.id),
             }),
           })
             .then(async (response) => {

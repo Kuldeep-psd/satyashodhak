@@ -16,7 +16,7 @@
     "@neon/config": "^1.13.0",
     "@neon/env": "^2.1.0",
     "@vercel/functions": "3.11.0",
-    "next": "^16.3.4",
+    "next": "^16.5.3",
     "pg": "8.23.1",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -36,5 +36,7 @@
     "umap-js": "1.4.0",
     "unpdf": "1.7.0"
   },
-  "type": "module"
+  "type": "module",
+  "description": "Ask a question, get the exact passage from India's National Science Digital Library",
+  "license": "MIT"
 }

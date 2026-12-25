@@ -1,79 +1,78 @@
 # Satyashodhak
 
-An ultra-minimal semantic search interface for the National Science Digital Library corpus. A question is embedded in the browser, matched server-side against page-level book passages, and returned with inspectable context and an official NSDL source link.
+**Ask a science question and read the exact page that answers it.** Every answer comes from 553 books and lessons in India's National Science Digital Library, with the author, the page and a link to the source.
 
-## Run locally
+### [Ask it something →](https://satyashodhak-nsdl.vercel.app)
 
-Sign in to Neon and pull the connection details into `.env.local` with `npx neon deploy`, then:
+![A question about soil erosion, with a short cited answer above the passages it came from](docs/answer.webp)
 
-```bash
-npm run dev
-```
+Satyashodhak means "truth seeker".
+
+- **The authors' own words.** Passages are never rewritten. The short summary on top is optional, and cites the passages it used.
+- **It can say "I don't know".** If nothing in the library is close enough, it tells you so and writes no summary.
+- **Scores you can check.** Each passage shows how closely it matches your question. Weak matches are hidden unless you ask for them.
+- **Finds meaning, not only words.** "Why do hills lose their soil?" can find a page about erosion.
+
+## See how it searches
+
+![Thousands of grey dots grouped by subject, with the ones closest to the question in blue](docs/map.webp)
+
+Every dot is one of 43,219 passages. The [Info page](https://satyashodhak-nsdl.vercel.app/info) lets you watch a question land among them, and explains what the scores mean and what leaves your browser.
 
 ## How it works
 
-1. **Ahead of time.** Every page of the NSDL PDFs is split into passages of 130 to 220 words at paragraph and sentence breaks. Running headers, reference lists, contents pages and number tables are removed. Each passage becomes a 384-dimensional vector.
-2. **In the browser.** A compressed `all-MiniLM-L6-v2` (about 23 MB, through Transformers.js) turns the question into a vector.
-3. **On the server.** Neon Postgres finds the 100 nearest passages with a `pgvector` HNSW index, plus 50 keyword matches. They're ranked by similarity plus a boost for shared whole words, then seven are chosen with some variety across books.
-4. **In the browser again.** Each sentence in the seven is compared with the question. A passage's score is its closest sentence plus a small keyword bonus, rescaled so 0.74 is 80 and 0.60 is 60 (`lib/evidence.ts`). 80 and up is shown as a strong match, 60 to 79 as related, and below 60 is hidden unless the reader asks. If nothing reaches 60, the app says it doesn't know and Gemini isn't called.
+1. **Ahead of time,** every page is split into passages of about 130 to 220 words. Each becomes a list of 384 numbers that stands for its meaning.
+2. **In your browser,** a small model (23 MB, downloaded once) turns your question into the same kind of list.
+3. **On the server,** Postgres finds the nearest passages by meaning and by keyword, then picks seven from a mix of books.
+4. **Back in your browser,** each sentence in those seven is compared with your question to give the score. If nothing reaches 60 out of 100, it says it doesn't know.
+5. **If you want a summary,** Gemini writes one from up to five of the passages. It is told to use nothing else, and to decline if they don't answer the question.
 
-The score measures closeness in meaning. It isn't a probability, and it doesn't mean the text is true.
+A score measures closeness in meaning. It isn't a probability, and it doesn't mean the text is true.
 
-## Decisions and evidence
+## How well it works
 
-Measured with `npx tsx --env-file=.env.local scripts/eval_retrieval.mjs`, on questions in `scripts/eval_questions.mjs`. **Limits:** I wrote and labelled the questions myself, and it's a small set. The held-out unanswerable questions are mostly clearly off-topic, so their perfect score is an easy case.
+| On 20 answerable and 20 unanswerable questions kept aside for testing | |
+| --- | --- |
+| The right book is among the seven passages | 20 of 20 |
+| The right book comes first | 14 of 20 |
+| Unanswerable questions where it showed nothing | 20 of 20 |
 
-| Measure | Tuning set | Held out |
-|---|---|---|
-| Right book in the seven | 56/59 | 20/20 |
-| Right book ranked first | 38/59 | 14/20 |
-| Mean reciprocal rank | 0.756 | 0.829 |
-| Separates answerable from not (1.0 is perfect) | 0.940 | 1.000 |
-| Answerable: 80+ / 60-79 / hidden | 43 / 22 / 8 | 9 / 11 / 0 |
-| Not answerable: 80+ / 60-79 / hidden | 3 / 5 / 47 | 0 / 0 / 20 |
+I wrote these questions myself, and most of the unanswerable ones are clearly off-topic, so treat this as a good sign and not as proof. [Decisions and evidence](docs/evidence.md) has the full results, what I tried and dropped, and what's still untested.
 
-**Why MiniLM?** It's small enough to run in a browser, so a search needs no paid embedding API. No alternatives have been compared yet, and it's best in English. Passages over 256 tokens are cut off, and the book's title and keywords use part of that.
+## Run it
 
-**Why these chunks?** So an excerpt reads as a complete thought. The sizes were chosen by judgment, not tested against others. Scoring single sentences afterwards helps, because a passage's vector blurs its contents.
-
-**Why an approximate index?** At this size it's a small win. See the table below: exact search is still viable, so the index is there mostly for growth.
-
-**The keyword boost.** Tested from 0 to 0.09. Retrieval improved steadily (52/59 at 0 to 56/59 at 0.075), so ranking uses 0.075. It barely affected the score's ability to separate answers, so the score keeps 0.055. These were tuned on the same 59 questions.
-
-**Rank fusion was tried and rejected.** Reciprocal rank fusion found the right book in 48/59, against 55/59 for similarity plus boost, on Postgres's `ts_rank_cd`. A true BM25 ranking might do better, and is untested.
-
-**Indexing every page mattered.** The first index sampled up to eight pages per book (3,794 pages). The full index has 21,000+. Eight questions labelled unanswerable became answerable, including why the sky is blue.
-
-### Speed and size at 43,219 passages
-
-- The index finds 96% of the exact top 100 and 98% of the exact top 10 at `ef_search` 200, in about 78 ms against about 130 ms for exact search (30 questions). At 400 it reaches 98% for both at the same speed, so there's room to raise it.
-- Search takes about 460 ms from the app to Neon in Singapore, and about 1 s at the 95th percentile. The first query after an idle spell can take several seconds while Neon wakes.
-- The database is about 200 MB: a 48 MB vector index and 22 MB of keyword index, within the free plan's 1 GB.
-
-### The 3D map
-
-- **Projection:** UMAP (`umap-js`, 3 dimensions, `nNeighbors` 30, `minDist` 0.45, fixed seed) on every passage, with distance from the centre eased inwards for display. Settings were picked by eye.
-- **Your question** isn't projected. It's placed at a weighted average of its five nearest passages.
-- **The disc:** distance is 1 minus true cosine similarity from the 384-dimensional vectors, stored in 8 bits and capped at 0.7. Angle has no meaning.
-- **Scores and connections** come from the original vectors, never from the projection. Connections are the seven chosen passages, so they aren't always the closest dots. Examples are precomputed for three questions (`scripts/build_retrieval_map.mjs`).
-
-### Not yet done
-
-An independent labelled test set, comparing embedding models and chunk sizes, true BM25, and a reranker or System One model for judging. Two scanned books, slide decks and four records that return server errors aren't indexed.
-
-## Rebuild the index
+You need Node 24, a [Neon](https://neon.com) Postgres database and, for summaries, a [Gemini key](https://aistudio.google.com/apikey). Both have free plans.
 
 ```bash
-node scripts/extract_full_corpus.mjs <dump> passages.jsonl
-node scripts/embed_full_corpus.mjs passages.jsonl corpus-full.json
-node --env-file=.env.local scripts/load_neon.mjs corpus-full.json
-npx tsx --env-file=.env.local scripts/build_retrieval_map.mjs
+npm install
+cp .env.example .env.local   # then fill it in
+npm run dev
 ```
 
-## Deploy
+The database starts empty. **The documents aren't included,** because they belong to their authors and publishers. To fill it, you need the PDFs from the [NSDL collection](https://nsdl.niscpr.res.in), saved as `files/123456789_<item number>/<file>.pdf`:
 
-A standard Next.js app on Vercel, running in Mumbai (`vercel.json`). Set `DATABASE_URL` (pooled) and `GEMINI_API_KEY`, and `GEMINI_MODEL` to `gemini-3.5-flash-lite`.
+```bash
+node scripts/extract_full_corpus.mjs <folder> passages.jsonl          # split the PDFs into passages
+node scripts/embed_full_corpus.mjs passages.jsonl corpus-full.json    # turn them into numbers
+node --env-file=.env.local scripts/load_neon.mjs corpus-full.json     # load the database
+npx tsx --env-file=.env.local scripts/build_retrieval_map.mjs         # redraw the map on the Info page
+```
 
-## Summary
+It runs on Vercel with no extra setup beyond the settings in `.env.example`.
 
-Without a Gemini key, the interface uses the strongest passage as its answer and remains fully usable. Gemini replies `NOT_FOUND` when the passages don't establish an answer, and the app then says it doesn't know.
+## Where things are
+
+| Path | |
+| --- | --- |
+| `app/page.tsx` | Asking, results and reading a passage |
+| `app/info/` | The Info page and its 3D map |
+| `app/api/` | Search, summaries, and the text around a passage |
+| `lib/retrieve.ts` | How passages are found and chosen |
+| `lib/evidence.ts` | How scores are worked out |
+| `scripts/` | Preparing the library, and measuring the search |
+
+## Licence and credits
+
+[MIT](LICENSE) for the code. The books, lessons and quoted passages come from the National Science Digital Library at NIScPR and belong to their authors and publishers. This is an independent project, not run or endorsed by NIScPR.
+
+Part of [Rajgruha](https://kuldes.com), a project reimagining India's public libraries. Made by [Kuldeep Singh](https://kuldes.com).

@@ -1,3 +1,7 @@
+import { db } from "@/lib/db";
+
+export const runtime = "nodejs";
+
 type Passage = {
   id: string;
   title: string;
@@ -59,17 +63,29 @@ async function generateAnswer(endpoint: string, prompt: string) {
 }
 
 export async function POST(request: Request) {
-  const payload = (await request.json()) as {
-    question?: string;
-    passages?: Passage[];
-  };
-  const question = payload.question?.trim().slice(0, 800) ?? "";
-  const passages = (payload.passages ?? []).slice(0, 5).map((passage) => ({
-    ...passage,
-    text: passage.text.slice(0, 1_500),
-  }));
+  const payload = (await request.json().catch(() => null)) as { question?: unknown; ids?: unknown } | null;
+  const question = typeof payload?.question === "string" ? payload.question.trim().slice(0, 800) : "";
+  const ids = (Array.isArray(payload?.ids) ? payload.ids : [])
+    .filter((id): id is string => typeof id === "string")
+    .slice(0, 5);
 
-  if (!question || !passages.length) {
+  // Only ids are accepted, never text, so Gemini can't be asked to work on anything outside the library.
+  let passages: Passage[] = [];
+  if (question && ids.length) {
+    try {
+      const { rows } = await db().query<Passage>(
+        `SELECT p.id, p.page, p.text, b.title, b.author
+         FROM passages p JOIN books b ON b.id = p.book_id WHERE p.id = ANY($1)`,
+        [ids],
+      );
+      const byId = new Map(rows.map((row) => [row.id, { ...row, text: row.text.slice(0, 1_500) }]));
+      passages = ids.flatMap((id) => byId.get(id) ?? []);
+    } catch (error) {
+      console.error("Passages could not be read:", error instanceof Error ? error.message : "unknown");
+      return Response.json({ error: "The passages could not be read." }, { status: 503 });
+    }
+  }
+  if (!passages.length) {
     return Response.json({ error: "A question and retrieved passages are required." }, { status: 400 });
   }
 
