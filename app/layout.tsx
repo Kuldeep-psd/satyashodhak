@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: "Satyashodhak - Ask the NSDL archive",
   description:
     "Semantic discovery across the National Science Digital Library, with page-level evidence and official source links.",
+  icons: { icon: "/favicon.svg" },
   openGraph: {
     title: "Satyashodhak",
     description:
